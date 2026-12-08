@@ -1,0 +1,19 @@
+# Python virtual environment
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Secrets: NEVER commit the Google service-account key
+credentials/*
+!credentials/.gitkeep
+.env
+
+# Generated data (the Google Sheet is the source Tableau reads)
+data/*.csv
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

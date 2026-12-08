@@ -6,14 +6,15 @@ World Bank API, joins country metadata (region, income group, ISO3 code for
 Tableau maps) and writes ONE tidy table, one row per country per year.
 
 Output:
-  * data/mch_data.csv (always)
-  * a Google Sheet tab named "data" (when GOOGLE_SHEET_ID is set), which
-    Tableau Public re-reads automatically every 24 hours.
+  * data/mch_data.csv. GitHub Actions commits this file to the repository
+    every week; a Google Sheet imports it with
+    =IMPORTDATA("https://raw.githubusercontent.com/<user>/mch-dashboard/main/data/mch_data.csv", ",", "en_US")
+    and Tableau Public re-reads that Sheet automatically every 24 hours.
 
 Run:   python wb_mch_pipeline.py   (inside the activated .venv)
 Needs: pip install -r requirements.txt
 """
-import os, sys, time, json
+import os, time
 import requests
 import pandas as pd
 
@@ -112,26 +113,12 @@ def build():
     data["SDG target NMR"] = SDG_NMR
     data["MMR on track (<=70)"] = data[INDICATORS["SH.STA.MMRT"]].le(SDG_MMR).where(data[INDICATORS["SH.STA.MMRT"]].notna())
     data["U5MR on track (<=25)"] = data[INDICATORS["SH.DYN.MORT"]].le(SDG_U5MR).where(data[INDICATORS["SH.DYN.MORT"]].notna())
-    data["Last refreshed (UTC)"] = pd.Timestamp.utcnow().strftime("%Y-%m-%d %H:%M")
+    data["Last refreshed (UTC)"] = pd.Timestamp.now('UTC').strftime("%Y-%m-%d %H:%M")
+    # round to keep the CSV small enough for Google Sheets IMPORTDATA
+    num = data.select_dtypes("number").columns.drop(["Year"])
+    data[num] = data[num].round(2)
     return data.sort_values(["Country", "Year"]).reset_index(drop=True)
 
-
-def push_to_sheet(df, sheet_id, creds_json):
-    import gspread
-    from google.oauth2.service_account import Credentials
-    scopes = ["https://www.googleapis.com/auth/spreadsheets"]
-    info = json.loads(creds_json) if creds_json.strip().startswith("{") else json.load(open(creds_json))
-    gc = gspread.authorize(Credentials.from_service_account_info(info, scopes=scopes))
-    sh = gc.open_by_key(sheet_id)
-    try:
-        ws = sh.worksheet("data")
-    except gspread.WorksheetNotFound:
-        ws = sh.add_worksheet("data", rows=1, cols=1)
-    out = df.astype(object).where(df.notna(), "")
-    ws.clear()
-    ws.resize(rows=len(out) + 1, cols=len(out.columns))
-    ws.update([list(out.columns)] + out.values.tolist(), value_input_option="RAW")
-    print(f"Google Sheet updated: {len(out)} rows")
 
 
 if __name__ == "__main__":
@@ -141,9 +128,3 @@ if __name__ == "__main__":
     df.to_csv(os.path.join(out_dir, "mch_data.csv"), index=False)
     print(f"Wrote data/mch_data.csv: {len(df)} rows, {df['ISO3'].nunique()} countries, "
           f"{df['Year'].min()}-{df['Year'].max()}")
-    sheet_id = os.environ.get("GOOGLE_SHEET_ID")
-    creds = os.environ.get("GOOGLE_CREDENTIALS")   # JSON text or path to key file
-    if sheet_id and creds:
-        push_to_sheet(df, sheet_id, creds)
-    else:
-        print("GOOGLE_SHEET_ID / GOOGLE_CREDENTIALS not set: skipped Google Sheet upload.")

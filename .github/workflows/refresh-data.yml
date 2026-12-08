@@ -5,6 +5,9 @@ on:
     - cron: "0 4 * * 1"      # every Monday 04:00 UTC (06:00 South Africa)
   workflow_dispatch:          # adds a "Run workflow" button for manual runs
 
+permissions:
+  contents: write             # lets the workflow commit the refreshed CSV
+
 jobs:
   refresh:
     runs-on: ubuntu-latest
@@ -15,6 +18,10 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt
       - run: python wb_mch_pipeline.py
-        env:
-          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
-          GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
+      - name: Commit the refreshed CSV
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/mch_data.csv
+          git diff --staged --quiet || git commit -m "Weekly data refresh"
+          git push

@@ -4,10 +4,13 @@ An automated Tableau Public dashboard that tracks maternal, under-5 and neonatal
 mortality for every country since 2000, measured against the 2030 SDG targets.
 
 ```
-World Bank API ──► wb_mch_pipeline.py ──► Google Sheet ──► Tableau Public ──► stakeholders
-                   (GitHub Actions,        ("data" tab)     (re-reads the
-                    every Monday 06:00 SAST)                 sheet every 24 h)
+World Bank API ──► wb_mch_pipeline.py ──► data/mch_data.csv ──► Google Sheet ──► Tableau Public
+                   (GitHub Actions,        (committed to this    (IMPORTDATA     (re-reads the
+                    Mondays 06:00 SAST)     public repo)          formula)        sheet daily)
 ```
+
+No Google Cloud account, API key or password is needed: the repository is
+public and the Google Sheet reads the CSV straight from it.
 
 ## Project layout
 
@@ -15,9 +18,8 @@ World Bank API ──► wb_mch_pipeline.py ──► Google Sheet ──► Tab
 | --- | --- |
 | `wb_mch_pipeline.py` | Pulls 14 World Bank indicators and builds one row per country per year |
 | `requirements.txt` | Python packages, installed into a virtual environment |
-| `.github/workflows/refresh-data.yml` | Weekly schedule that runs the pipeline on GitHub |
-| `data/` | Local CSV output (git-ignored) |
-| `credentials/` | Put the Google service-account key here (git-ignored, never committed) |
+| `.github/workflows/refresh-data.yml` | Weekly schedule: runs the pipeline and commits the CSV |
+| `data/mch_data.csv` | The dataset the Google Sheet imports |
 | `tableau/` | Exported `.twbx` copies of the workbook, for backup |
 
 ## Run it locally
@@ -40,21 +42,13 @@ pip install -r requirements.txt
 python wb_mch_pipeline.py
 ```
 
-To also update the Google Sheet locally, set two environment variables first:
+## Google Sheet formula
 
-| Variable | Value |
-| --- | --- |
-| `GOOGLE_SHEET_ID` | The ID from the sheet URL (between `/d/` and `/edit`) |
-| `GOOGLE_CREDENTIALS` | `credentials/service-account.json` |
+Put this in cell A1 of the sheet's first tab (replace YOUR-USERNAME):
 
-## Automated refresh
-
-The workflow runs every Monday at 04:00 UTC and can be started by hand from the
-**Actions** tab (**Run workflow**). It needs two repository secrets
-(**Settings → Secrets and variables → Actions**):
-
-- `GOOGLE_SHEET_ID`
-- `GOOGLE_CREDENTIALS`: the full contents of the service-account JSON key
+```
+=IMPORTDATA("https://raw.githubusercontent.com/YOUR-USERNAME/mch-dashboard/main/data/mch_data.csv", ",", "en_US")
+```
 
 ## Data source
 
